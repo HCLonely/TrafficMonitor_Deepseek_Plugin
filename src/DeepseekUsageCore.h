@@ -58,5 +58,6 @@ DeepseekUsage ParsePlatformCostJson(const std::string& costJson, int month, int 
 bool ApplyPlatformAmountJson(DeepseekUsage& usage, const std::string& amountJson, int month, int year, std::wstring* errorMessage);
 std::wstring FormatMoney(double value, const std::wstring& currency = L"CNY");
 std::wstring FormatNumber(double value);
+std::wstring FormatTokenAmount(double value);
 std::wstring CurrentLocalDateKey();
 std::wstring BuildDeepseekTooltip(const DeepseekSnapshot& snapshot);

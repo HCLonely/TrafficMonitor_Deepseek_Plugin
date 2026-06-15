@@ -282,8 +282,8 @@ void TooltipShowsMoneyAndTokenTotals() {
     snapshot.balance.totalBalance = 9.0;
     snapshot.usage.success = true;
     snapshot.usage.monthCost = 1.62;
-    snapshot.usage.models.push_back({L"flash", L"V4 Flash", 100.0, 2, 10.0, 20.0, 70.0, 0.12});
-    snapshot.usage.models.push_back({L"pro", L"V4 Pro", 200.0, 3, 30.0, 40.0, 130.0, 1.50});
+    snapshot.usage.models.push_back({L"flash", L"V4 Flash", 123456.0, 2, 12345.0, 20.0, 70.0, 0.12});
+    snapshot.usage.models.push_back({L"pro", L"V4 Pro", 9876543.0, 3, 345678.0, 40.0, 130.0, 1.50});
 
     const std::wstring tooltip = BuildDeepseekTooltip(snapshot);
 
@@ -293,8 +293,8 @@ void TooltipShowsMoneyAndTokenTotals() {
     AssertTrue(tooltip.find(L"\u672c\u6708\u6d88\u8017") == std::wstring::npos, "tooltip should use compact monthly label");
     AssertTrue(tooltip.find(L"\u65e5: ") != std::wstring::npos, "tooltip should show compact daily cost");
     AssertTrue(tooltip.find(L"\u6708: ") != std::wstring::npos, "tooltip should show compact monthly cost");
-    AssertTrue(tooltip.find(L"\u603b\u91cf 100 tokens") != std::wstring::npos, "tooltip should show flash token total with unit");
-    AssertTrue(tooltip.find(L"\u547d\u4e2d 30 tokens") != std::wstring::npos, "tooltip should show pro cache hits with unit");
+    AssertTrue(tooltip.find(L"\u603b\u91cf 12.3\u4e07 tokens") != std::wstring::npos, "tooltip should abbreviate flash token total");
+    AssertTrue(tooltip.find(L"\u547d\u4e2d 34.6\u4e07 tokens") != std::wstring::npos, "tooltip should abbreviate pro cache hits");
 }
 
 void TooltipShowsTokenErrorWhenAmountFails() {
@@ -319,6 +319,9 @@ void FormatsMoneyText() {
     AssertEqual(FormatMoney(12.345, L"CNY"), L"\u00a512.35", "CNY money");
     AssertEqual(FormatMoney(2.0, L"USD"), L"$2.00", "USD money");
     AssertEqual(FormatNumber(12345.4), L"12345", "plain number");
+    AssertEqual(FormatTokenAmount(999), L"999 tokens", "small token amount");
+    AssertEqual(FormatTokenAmount(12345), L"1.2\u4e07 tokens", "wan token amount");
+    AssertEqual(FormatTokenAmount(123456789), L"1.2\u4ebf tokens", "yi token amount");
 }
 
 void NormalizesRefreshInterval() {

@@ -609,6 +609,24 @@ std::wstring FormatNumber(double value) {
     return std::to_wstring(static_cast<long long>(std::llround(value)));
 }
 
+std::wstring FormatTokenAmount(double value) {
+    const double rounded = std::llround(value);
+    if (rounded < 10000.0) {
+        return FormatNumber(rounded) + L" tokens";
+    }
+
+    double display = rounded / 10000.0;
+    const wchar_t* unit = L"\u4e07 tokens";
+    if (rounded >= 100000000.0) {
+        display = rounded / 100000000.0;
+        unit = L"\u4ebf tokens";
+    }
+
+    wchar_t number[32]{};
+    std::swprintf(number, std::size(number), L"%.1f", display);
+    return std::wstring(number) + unit;
+}
+
 std::wstring CurrentLocalDateKey() {
     std::time_t now = std::time(nullptr);
     std::tm local{};
@@ -641,15 +659,15 @@ std::wstring BuildDeepseekTooltip(const DeepseekSnapshot& snapshot) {
                 break;
             }
         }
-        text += L"\u4eca\u65e5\u6d88\u8017: " + FormatMoney(todayCost);
-        text += L"\n\u672c\u6708\u6d88\u8017: " + FormatMoney(snapshot.usage.monthCost);
+        text += L"\u65e5: " + FormatMoney(todayCost);
+        text += L"\n\u6708: " + FormatMoney(snapshot.usage.monthCost);
         bool hasTokenUsage = false;
         for (const DeepseekUsageModel& model : snapshot.usage.models) {
             std::wstring tokenText;
             if (model.totalTokens > 0.0 || model.cacheHitTokens > 0.0) {
                 hasTokenUsage = true;
-                tokenText = L", Token\u603b\u91cf " + FormatNumber(model.totalTokens)
-                    + L", \u547d\u4e2d\u7f13\u5b58 " + FormatNumber(model.cacheHitTokens);
+                tokenText = L", \u603b\u91cf " + FormatTokenAmount(model.totalTokens)
+                    + L", \u547d\u4e2d " + FormatTokenAmount(model.cacheHitTokens);
             }
             if (model.key == L"flash") {
                 text += L"\nV4 Flash: " + FormatMoney(model.cost) + tokenText;
