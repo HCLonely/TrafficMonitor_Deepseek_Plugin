@@ -659,8 +659,8 @@ std::wstring BuildDeepseekTooltip(const DeepseekSnapshot& snapshot) {
                 break;
             }
         }
-        text += L"\u65e5: " + FormatMoney(todayCost);
-        text += L"\n\u6708: " + FormatMoney(snapshot.usage.monthCost);
+        text += L"\u4eca\u65e5\u6d88\u8017: " + FormatMoney(todayCost);
+        text += L"\n\u672c\u6708\u6d88\u8017: " + FormatMoney(snapshot.usage.monthCost);
         bool hasTokenUsage = false;
         for (const DeepseekUsageModel& model : snapshot.usage.models) {
             std::wstring tokenText;
