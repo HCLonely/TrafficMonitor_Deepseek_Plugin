@@ -48,6 +48,13 @@ DeepseekSnapshot DeepseekUsageFetcher::Fetch() const {
         snapshot.usage = ParsePlatformCostJson(*costJson, month, year, &error);
         if (!snapshot.usage.success) {
             snapshot.usage.errorMessage = error;
+        } else if (std::optional<std::string> amountJson = FetchUsageAmountJson(config, month, year, &error); amountJson.has_value()) {
+            std::wstring amountError;
+            if (!ApplyPlatformAmountJson(snapshot.usage, *amountJson, month, year, &amountError)) {
+                snapshot.usage.errorMessage = amountError;
+            }
+        } else {
+            snapshot.usage.errorMessage = error;
         }
     } else {
         snapshot.usage.errorMessage = error;
@@ -76,6 +83,7 @@ std::optional<std::string> DeepseekUsageFetcher::HttpGetJson(const std::wstring&
     std::optional<std::string> responseBody;
     HINTERNET connect = nullptr;
     HINTERNET request = nullptr;
+    DWORD statusCode = 0;
     do {
         connect = WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
         if (connect == nullptr) {
@@ -123,16 +131,9 @@ std::optional<std::string> DeepseekUsageFetcher::HttpGetJson(const std::wstring&
             break;
         }
 
-        DWORD statusCode = 0;
         DWORD statusCodeSize = sizeof(statusCode);
         WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
             WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusCodeSize, WINHTTP_NO_HEADER_INDEX);
-        if (statusCode != 200) {
-            if (errorMessage != nullptr) {
-                *errorMessage = host + path + L" returned HTTP " + std::to_wstring(statusCode);
-            }
-            break;
-        }
 
         std::string body;
         for (;;) {
@@ -168,6 +169,21 @@ std::optional<std::string> DeepseekUsageFetcher::HttpGetJson(const std::wstring&
         WinHttpCloseHandle(connect);
     }
     WinHttpCloseHandle(session);
+
+    if (responseBody.has_value() && statusCode != 200) {
+        if (errorMessage != nullptr) {
+            std::string excerpt = *responseBody;
+            if (excerpt.size() > 300) {
+                excerpt.resize(300);
+            }
+            *errorMessage = host + path + L" returned HTTP " + std::to_wstring(statusCode);
+            if (!excerpt.empty()) {
+                *errorMessage += L": " + Utf8ToWide(excerpt);
+            }
+        }
+        return std::nullopt;
+    }
+
     return responseBody;
 }
 
@@ -184,6 +200,19 @@ std::optional<std::string> DeepseekUsageFetcher::FetchUsageCostJson(const Deepse
                                                                     int year,
                                                                     std::wstring* errorMessage) const {
     std::wstring path = L"/api/v0/usage/cost";
+    path += MonthQuery(month, year);
+    return HttpGetJson(
+        L"platform.deepseek.com",
+        path,
+        {L"Authorization: Bearer " + config.usageToken},
+        errorMessage);
+}
+
+std::optional<std::string> DeepseekUsageFetcher::FetchUsageAmountJson(const DeepseekConfig& config,
+                                                                      int month,
+                                                                      int year,
+                                                                      std::wstring* errorMessage) const {
+    std::wstring path = L"/api/v0/usage/amount";
     path += MonthQuery(month, year);
     return HttpGetJson(
         L"platform.deepseek.com",

@@ -152,22 +152,129 @@ void ParsesDeepseekPlatformCostShape() {
     })json";
 
     std::wstring error;
-    const DeepseekUsage usage = ParsePlatformCostJson(costJson, 6, 2026, &error);
+    const std::string amountJson = R"json({
+        "code": 0,
+        "data": {
+            "biz_data": [
+                {
+                    "total": [
+                        {
+                            "model": "deepseek-v4-flash",
+                            "usage": [
+                                {"type": "REQUEST", "amount": "2"},
+                                {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "10"},
+                                {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "20"},
+                                {"type": "RESPONSE_TOKEN", "amount": "70"}
+                            ]
+                        },
+                        {
+                            "model": "deepseek-v4-pro",
+                            "usage": [
+                                {"type": "REQUEST", "amount": "3"},
+                                {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "30"},
+                                {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "40"},
+                                {"type": "RESPONSE_TOKEN", "amount": "130"}
+                            ]
+                        }
+                    ],
+                    "days": [
+                        {
+                            "date": "2026-06-15",
+                            "data": [
+                                {
+                                    "model": "deepseek-v4-flash",
+                                    "usage": [
+                                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "10"},
+                                        {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "20"},
+                                        {"type": "RESPONSE_TOKEN", "amount": "70"}
+                                    ]
+                                },
+                                {
+                                    "model": "deepseek-v4-pro",
+                                    "usage": [
+                                        {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "30"},
+                                        {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "40"},
+                                        {"type": "RESPONSE_TOKEN", "amount": "130"}
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    })json";
+
+    DeepseekUsage usage = ParsePlatformCostJson(costJson, 6, 2026, &error);
+    AssertTrue(ApplyPlatformAmountJson(usage, amountJson, 6, 2026, &error), "platform amount should parse");
 
     AssertTrue(usage.success, "platform cost should parse");
     AssertNear(usage.monthCost, 1.62, "platform month cost");
-    AssertNear(usage.models[0].totalTokens, 0.0, "platform flash tokens are not requested");
-    AssertNear(usage.models[0].requestCount, 0.0, "platform flash requests are not requested");
+    AssertNear(usage.models[0].totalTokens, 100.0, "platform flash tokens");
+    AssertNear(usage.models[0].requestCount, 2.0, "platform flash requests");
+    AssertNear(usage.models[0].cacheHitTokens, 10.0, "platform flash cache hits");
     AssertNear(usage.models[0].cost, 0.12, "platform flash cost");
-    AssertNear(usage.models[1].totalTokens, 0.0, "platform pro tokens are not requested");
-    AssertNear(usage.models[1].requestCount, 0.0, "platform pro requests are not requested");
+    AssertNear(usage.models[1].totalTokens, 200.0, "platform pro tokens");
+    AssertNear(usage.models[1].requestCount, 3.0, "platform pro requests");
+    AssertNear(usage.models[1].cacheHitTokens, 30.0, "platform pro cache hits");
     AssertNear(usage.models[1].cost, 1.50, "platform pro cost");
     AssertTrue(usage.days.size() == 1, "platform day count");
-    AssertNear(usage.days[0].totalTokens, 0.0, "platform day tokens are not requested");
+    AssertNear(usage.days[0].totalTokens, 300.0, "platform day tokens");
     AssertNear(usage.days[0].totalCost, 1.62, "platform day cost");
 }
 
-void TooltipShowsMoneyOnlyForUsage() {
+void ParsesDeepseekPlatformAmountObjectShape() {
+    const std::string costJson = R"json({
+        "code": 0,
+        "data": {
+            "biz_data": [
+                {
+                    "currency": "CNY",
+                    "total": [
+                        {"model": "deepseek-v4-flash", "usage": [{"type": "RESPONSE_TOKEN", "amount": "0.12"}]},
+                        {"model": "deepseek-v4-pro", "usage": [{"type": "RESPONSE_TOKEN", "amount": "1.50"}]}
+                    ]
+                }
+            ]
+        }
+    })json";
+    const std::string amountJson = R"json({
+        "code": 0,
+        "data": {
+            "biz_data": {
+                "total": [
+                    {
+                        "model": "deepseek-v4-flash",
+                        "usage": [
+                            {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "11"},
+                            {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "22"},
+                            {"type": "RESPONSE_TOKEN", "amount": "77"}
+                        ]
+                    },
+                    {
+                        "model": "deepseek-v4-pro",
+                        "usage": [
+                            {"type": "PROMPT_CACHE_HIT_TOKEN", "amount": "33"},
+                            {"type": "PROMPT_CACHE_MISS_TOKEN", "amount": "44"},
+                            {"type": "RESPONSE_TOKEN", "amount": "143"}
+                        ]
+                    }
+                ]
+            }
+        }
+    })json";
+
+    std::wstring error;
+    DeepseekUsage usage = ParsePlatformCostJson(costJson, 6, 2026, &error);
+
+    AssertTrue(ApplyPlatformAmountJson(usage, amountJson, 6, 2026, &error), "platform amount object should parse");
+    AssertNear(usage.models[0].totalTokens, 110.0, "object flash tokens");
+    AssertNear(usage.models[0].cacheHitTokens, 11.0, "object flash cache hits");
+    AssertNear(usage.models[1].totalTokens, 220.0, "object pro tokens");
+    AssertNear(usage.models[1].cacheHitTokens, 33.0, "object pro cache hits");
+}
+
+void TooltipShowsMoneyAndTokenTotals() {
     DeepseekSnapshot snapshot;
     snapshot.balance.success = true;
     snapshot.balance.isAvailable = true;
@@ -175,14 +282,37 @@ void TooltipShowsMoneyOnlyForUsage() {
     snapshot.balance.totalBalance = 9.0;
     snapshot.usage.success = true;
     snapshot.usage.monthCost = 1.62;
+    snapshot.usage.models.push_back({L"flash", L"V4 Flash", 100.0, 2, 10.0, 20.0, 70.0, 0.12});
+    snapshot.usage.models.push_back({L"pro", L"V4 Pro", 200.0, 3, 30.0, 40.0, 130.0, 1.50});
+
+    const std::wstring tooltip = BuildDeepseekTooltip(snapshot);
+
+    AssertTrue(tooltip.find(L"Flash: \u00a50.12") != std::wstring::npos, "tooltip should show flash cost");
+    AssertTrue(tooltip.find(L"Pro: \u00a51.50") != std::wstring::npos, "tooltip should show pro cost");
+    AssertTrue(tooltip.find(L"\u4eca\u65e5\u6d88\u8017") == std::wstring::npos, "tooltip should use compact daily label");
+    AssertTrue(tooltip.find(L"\u672c\u6708\u6d88\u8017") == std::wstring::npos, "tooltip should use compact monthly label");
+    AssertTrue(tooltip.find(L"\u65e5: ") != std::wstring::npos, "tooltip should show compact daily cost");
+    AssertTrue(tooltip.find(L"\u6708: ") != std::wstring::npos, "tooltip should show compact monthly cost");
+    AssertTrue(tooltip.find(L"\u603b\u91cf 100 tokens") != std::wstring::npos, "tooltip should show flash token total with unit");
+    AssertTrue(tooltip.find(L"\u547d\u4e2d 30 tokens") != std::wstring::npos, "tooltip should show pro cache hits with unit");
+}
+
+void TooltipShowsTokenErrorWhenAmountFails() {
+    DeepseekSnapshot snapshot;
+    snapshot.balance.success = true;
+    snapshot.balance.isAvailable = true;
+    snapshot.balance.currency = L"CNY";
+    snapshot.balance.totalBalance = 9.0;
+    snapshot.usage.success = true;
+    snapshot.usage.monthCost = 1.62;
+    snapshot.usage.errorMessage = L"platform.deepseek.com/api/v0/usage/amount returned HTTP 422";
     snapshot.usage.models.push_back({L"flash", L"V4 Flash", 0.0, 0, 0.0, 0.0, 0.0, 0.12});
     snapshot.usage.models.push_back({L"pro", L"V4 Pro", 0.0, 0, 0.0, 0.0, 0.0, 1.50});
 
     const std::wstring tooltip = BuildDeepseekTooltip(snapshot);
 
-    AssertTrue(tooltip.find(L"tokens") == std::wstring::npos, "tooltip should not show token usage");
-    AssertTrue(tooltip.find(L"Flash: \u00a50.12") != std::wstring::npos, "tooltip should show flash cost");
-    AssertTrue(tooltip.find(L"Pro: \u00a51.50") != std::wstring::npos, "tooltip should show pro cost");
+    AssertTrue(tooltip.find(L"Token\u7528\u91cf: --") != std::wstring::npos, "tooltip should show token usage error label");
+    AssertTrue(tooltip.find(L"HTTP 422") != std::wstring::npos, "tooltip should show amount failure reason");
 }
 
 void FormatsMoneyText() {
@@ -208,7 +338,9 @@ int main() {
     ParsesFrontendUsageShape();
     AggregatesRecordArrayUsageShape();
     ParsesDeepseekPlatformCostShape();
-    TooltipShowsMoneyOnlyForUsage();
+    ParsesDeepseekPlatformAmountObjectShape();
+    TooltipShowsMoneyAndTokenTotals();
+    TooltipShowsTokenErrorWhenAmountFails();
     FormatsMoneyText();
     NormalizesRefreshInterval();
     HasGeneratedVersion();

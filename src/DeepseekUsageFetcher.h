@@ -18,4 +18,5 @@ private:
                                            std::wstring* errorMessage) const;
     std::optional<std::string> FetchBalanceJson(const DeepseekConfig& config, std::wstring* errorMessage) const;
     std::optional<std::string> FetchUsageCostJson(const DeepseekConfig& config, int month, int year, std::wstring* errorMessage) const;
+    std::optional<std::string> FetchUsageAmountJson(const DeepseekConfig& config, int month, int year, std::wstring* errorMessage) const;
 };

@@ -70,12 +70,12 @@ std::wstring Lower(std::wstring text) {
 std::wstring ModelKeyFromName(std::wstring name) {
     name = Lower(std::move(name));
     if (name.find(L"flash") != std::wstring::npos) {
-        return L"V4-Flash";
+        return L"flash";
     }
     if (name.find(L"pro") != std::wstring::npos || name.find(L"reason") != std::wstring::npos) {
-        return L"V4-Pro";
+        return L"pro";
     }
-    return L"Flash";
+    return L"flash";
 }
 
 bool DateBelongsToMonth(const std::wstring& date, int month, int year) {
@@ -161,10 +161,71 @@ double UsageCostSum(const jsonlite::Value& modelNode) {
     return total;
 }
 
+double UsageAmountByType(const jsonlite::Value& modelNode, const char* type) {
+    const jsonlite::Value* usage = modelNode.Find("usage");
+    const auto* array = usage != nullptr ? usage->AsArray() : nullptr;
+    if (array == nullptr) {
+        return 0.0;
+    }
+
+    double total = 0.0;
+    for (const jsonlite::Value& item : *array) {
+        const auto itemType = StringField(item, "type");
+        if (itemType.has_value() && *itemType == type) {
+            total += NumberField(item, "amount");
+        }
+    }
+    return total;
+}
+
 void ApplyPlatformCost(const jsonlite::Value& item, DeepseekUsage* usage) {
     const std::wstring key = ModelKeyFromName(WideField(item, "model"));
     DeepseekUsageModel* model = FindModel(*usage, key);
     model->cost += UsageCostSum(item);
+}
+
+void ApplyPlatformAmount(const jsonlite::Value& item, DeepseekUsage* usage) {
+    const std::wstring key = ModelKeyFromName(WideField(item, "model"));
+    DeepseekUsageModel* model = FindModel(*usage, key);
+    model->requestCount += static_cast<int>(std::llround(UsageAmountByType(item, "REQUEST")));
+    model->cacheHitTokens += UsageAmountByType(item, "PROMPT_CACHE_HIT_TOKEN");
+    model->cacheMissTokens += UsageAmountByType(item, "PROMPT_CACHE_MISS_TOKEN");
+    model->responseTokens += UsageAmountByType(item, "RESPONSE_TOKEN");
+    model->totalTokens += UsageAmountByType(item, "PROMPT_CACHE_HIT_TOKEN")
+        + UsageAmountByType(item, "PROMPT_CACHE_MISS_TOKEN")
+        + UsageAmountByType(item, "RESPONSE_TOKEN");
+}
+
+DeepseekUsageDay* FindDay(std::vector<DeepseekUsageDay>& days, const std::wstring& date) {
+    for (DeepseekUsageDay& day : days) {
+        if (day.date == date) {
+            return &day;
+        }
+    }
+    DeepseekUsageDay day;
+    day.date = date;
+    days.push_back(std::move(day));
+    return &days.back();
+}
+
+void ApplyPlatformDayAmount(const jsonlite::Value& item, DeepseekUsageDay* day) {
+    const std::wstring key = ModelKeyFromName(WideField(item, "model"));
+    const double cacheHit = UsageAmountByType(item, "PROMPT_CACHE_HIT_TOKEN");
+    const double cacheMiss = UsageAmountByType(item, "PROMPT_CACHE_MISS_TOKEN");
+    const double response = UsageAmountByType(item, "RESPONSE_TOKEN");
+    const double total = cacheHit + cacheMiss + response;
+    if (key == L"pro") {
+        day->proCacheHit += cacheHit;
+        day->proCacheMiss += cacheMiss;
+        day->proResponse += response;
+        day->proTokens += total;
+    } else {
+        day->flashCacheHit += cacheHit;
+        day->flashCacheMiss += cacheMiss;
+        day->flashResponse += response;
+        day->flashTokens += total;
+    }
+    day->totalTokens += total;
 }
 
 bool ParseFrontendModels(const jsonlite::Value& root, DeepseekUsage* usage) {
@@ -449,11 +510,6 @@ DeepseekUsage ParsePlatformCostJson(const std::string& costJson, int month, int 
             if (dataArray != nullptr) {
                 for (const jsonlite::Value& item : *dataArray) {
                     const double cost = UsageCostSum(item);
-                    if (ModelKeyFromName(WideField(item, "model")) == L"pro") {
-                        day.proTokens += cost;
-                    } else {
-                        day.flashTokens += cost;
-                    }
                     day.totalCost += cost;
                 }
             }
@@ -468,6 +524,73 @@ DeepseekUsage ParsePlatformCostJson(const std::string& costJson, int month, int 
     EnsureModels(usage);
     usage.success = true;
     return usage;
+}
+
+bool ApplyPlatformAmountJson(DeepseekUsage& usage, const std::string& amountJson, int month, int year, std::wstring* errorMessage) {
+    if (errorMessage != nullptr) {
+        errorMessage->clear();
+    }
+
+    jsonlite::Parser amountParser(amountJson);
+    std::optional<jsonlite::Value> amountRoot = amountParser.Parse();
+    if (!amountRoot.has_value()) {
+        if (errorMessage != nullptr) {
+            *errorMessage = L"usage amount JSON parse failed: " + Utf8ToWide(amountParser.Error());
+        }
+        return false;
+    }
+
+    const jsonlite::Value* amountData = UnwrapBizData(*amountRoot);
+    std::vector<const jsonlite::Value*> amountGroups;
+    if (const auto* amountArray = amountData->AsArray(); amountArray != nullptr) {
+        for (const jsonlite::Value& groupNode : *amountArray) {
+            amountGroups.push_back(&groupNode);
+        }
+    } else if (amountData->IsObject()) {
+        amountGroups.push_back(amountData);
+    }
+
+    if (amountGroups.empty()) {
+        if (errorMessage != nullptr) {
+            *errorMessage = L"usage amount payload missing data.biz_data";
+        }
+        return false;
+    }
+
+    for (const jsonlite::Value* groupNode : amountGroups) {
+        const jsonlite::Value* total = groupNode->Find("total");
+        const auto* totalArray = total != nullptr ? total->AsArray() : nullptr;
+        if (totalArray != nullptr) {
+            for (const jsonlite::Value& item : *totalArray) {
+                ApplyPlatformAmount(item, &usage);
+            }
+        }
+    }
+
+    for (const jsonlite::Value* groupNode : amountGroups) {
+        const jsonlite::Value* days = groupNode->Find("days");
+        const auto* dayArray = days != nullptr ? days->AsArray() : nullptr;
+        if (dayArray == nullptr) {
+            continue;
+        }
+        for (const jsonlite::Value& amountDayNode : *dayArray) {
+            const std::wstring date = WideField(amountDayNode, "date");
+            if (!DateBelongsToMonth(date, month, year)) {
+                continue;
+            }
+            DeepseekUsageDay* day = FindDay(usage.days, date);
+            const jsonlite::Value* data = amountDayNode.Find("data");
+            const auto* dataArray = data != nullptr ? data->AsArray() : nullptr;
+            if (dataArray != nullptr) {
+                for (const jsonlite::Value& item : *dataArray) {
+                    ApplyPlatformDayAmount(item, day);
+                }
+            }
+        }
+    }
+
+    EnsureModels(usage);
+    return true;
 }
 
 std::wstring FormatMoney(double value, const std::wstring& currency) {
@@ -520,12 +643,22 @@ std::wstring BuildDeepseekTooltip(const DeepseekSnapshot& snapshot) {
         }
         text += L"\u4eca\u65e5\u6d88\u8017: " + FormatMoney(todayCost);
         text += L"\n\u672c\u6708\u6d88\u8017: " + FormatMoney(snapshot.usage.monthCost);
+        bool hasTokenUsage = false;
         for (const DeepseekUsageModel& model : snapshot.usage.models) {
-            if (model.key == L"flash") {
-                text += L"\nFlash: " + FormatMoney(model.cost);
-            } else if (model.key == L"pro") {
-                text += L"\nPro: " + FormatMoney(model.cost);
+            std::wstring tokenText;
+            if (model.totalTokens > 0.0 || model.cacheHitTokens > 0.0) {
+                hasTokenUsage = true;
+                tokenText = L", Token\u603b\u91cf " + FormatNumber(model.totalTokens)
+                    + L", \u547d\u4e2d\u7f13\u5b58 " + FormatNumber(model.cacheHitTokens);
             }
+            if (model.key == L"flash") {
+                text += L"\nV4 Flash: " + FormatMoney(model.cost) + tokenText;
+            } else if (model.key == L"pro") {
+                text += L"\nV4 Pro: " + FormatMoney(model.cost) + tokenText;
+            }
+        }
+        if (!hasTokenUsage && !snapshot.usage.errorMessage.empty()) {
+            text += L"\nToken\u7528\u91cf: -- (" + snapshot.usage.errorMessage + L")";
         }
     } else {
         text += L"\u7528\u91cf: --";

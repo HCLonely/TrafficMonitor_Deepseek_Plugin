@@ -1,27 +1,37 @@
-# DeepseekUsage TrafficMonitor plugin
+# DeepseekUsage TrafficMonitor 插件
 
-TrafficMonitor plugin for showing DeepSeek API cost and balance.
+用于 TrafficMonitor 的 DeepSeek 费用与余额显示插件。
 
-## Display Items
+## 显示项
 
-- `DeepSeek Daily Cost`: today's usage cost.
-- `DeepSeek Monthly Cost`: current month usage cost.
-- `DeepSeek Flash Cost`: current month Flash cost.
-- `DeepSeek Pro Cost`: current month Pro cost.
-- `DeepSeek Balance`: account balance from the official DeepSeek API.
+- `DeepSeek Daily Cost`：今日花费。
+- `DeepSeek Monthly Cost`：本月花费。
+- `DeepSeek Flash Cost`：本月 Flash 模型花费。
+- `DeepSeek Pro Cost`：本月 Pro 模型花费。
+- `DeepSeek Balance`：DeepSeek 官方 API 返回的账户余额。
 
-The tooltip includes balance state, daily/monthly cost, model cost, and token totals when usage data is available.
+主显示项只显示花费金额或余额，不显示 token 用量。
 
-## Configuration
+## Tooltip
 
-Open TrafficMonitor's plugin manager, select `Deepseek Usage`, then click the options button. The plugin settings window can save:
+鼠标悬停 Tooltip 会显示：
 
-- DeepSeek API Key
-- DeepSeek platform usage token
-- refresh interval in seconds
-- refresh interval in seconds
+- 余额与可用状态。
+- 今日花费、本月花费。
+- Flash / Pro 本月花费。
+- Flash / Pro token 总量与命中缓存 token 数。
 
-The plugin stores these values in `DeepseekUsage.ini` next to `DeepseekUsage.dll`. Environment variables are also supported and are read before the config file.
+其中花费来自 `/api/v0/usage/cost`，token 用量来自 `/api/v0/usage/amount`。
+
+## 配置
+
+在 TrafficMonitor 插件管理器中选择 `Deepseek Usage`，点击选项按钮可配置：
+
+- DeepSeek API Key。
+- DeepSeek 平台 usage token。
+- 刷新频率，单位为秒。
+
+插件会把配置保存到 `DeepseekUsage.dll` 同目录下的 `DeepseekUsage.ini`。也可以使用环境变量，环境变量优先于配置文件。
 
 ```ini
 api_key=sk-...
@@ -29,37 +39,40 @@ usage_token=...
 refresh_interval_seconds=60
 ```
 
-Environment variable names:
+刷新频率会限制在 `30` 到 `86400` 秒之间。保存设置后，TrafficMonitor 会收到 `OR_OPTION_CHANGED`，下一次请求会立即使用新配置。
 
-- `DEEPSEEK_API_KEY`
-- `DEEPSEEK_USAGE_TOKEN`
-- `DEEPSEEK_USAGE_CONFIG`
+## 接口
 
-Refresh interval is clamped to `30` through `86400` seconds. After saving options, TrafficMonitor reports `OR_OPTION_CHANGED`; the next data request uses the new interval and refreshes immediately.
-
-`api_key` is used for the official DeepSeek balance endpoint:
+余额接口使用官方 DeepSeek API：
 
 ```text
 GET https://api.deepseek.com/user/balance
 Authorization: Bearer <api_key>
 ```
 
-`usage_token` is the platform token described in `参考.txt`: log in to `platform.deepseek.com`, open DevTools, and evaluate:
-
-```js
-JSON.parse(localStorage.userToken).value
-```
-
-Usage cost is fetched from the same cost endpoint used by the DeepSeek platform frontend:
+花费接口使用 DeepSeek 平台前端接口：
 
 ```text
 GET https://platform.deepseek.com/api/v0/usage/cost?month=<m>&year=<y>
 Authorization: Bearer <usage_token>
 ```
 
-The plugin does not call the amount endpoint and does not display token/request usage. It only displays how much money was spent.
+Tooltip token 用量接口：
 
-## Build
+```text
+GET https://platform.deepseek.com/api/v0/usage/amount?month=<m>&year=<y>
+Authorization: Bearer <usage_token>
+```
+
+`usage_token` 获取方式：登录 `platform.deepseek.com` 后打开浏览器 DevTools，执行：
+
+```js
+JSON.parse(localStorage.userToken).value
+```
+
+插件不提供 host 和 path 配置项，接口地址固定为上述 DeepSeek 官方与平台地址。
+
+## 构建
 
 ```powershell
 cmake -S . -B build
@@ -67,6 +80,6 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## Install
+## 安装
 
-Copy `build\DeepseekUsage.dll` to TrafficMonitor's `plugins` directory. If you use a config file, copy `DeepseekUsage.ini` to the same directory as the DLL, then restart TrafficMonitor and enable the display items in plugin/display settings.
+把 `build\DeepseekUsage.dll` 复制到 TrafficMonitor 的 `plugins` 目录，然后重启 TrafficMonitor，并在插件或显示设置中启用需要的显示项。
