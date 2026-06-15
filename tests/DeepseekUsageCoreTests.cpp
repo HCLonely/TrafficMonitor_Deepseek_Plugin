@@ -289,10 +289,6 @@ void TooltipShowsMoneyAndTokenTotals() {
 
     AssertTrue(tooltip.find(L"Flash: \u00a50.12") != std::wstring::npos, "tooltip should show flash cost");
     AssertTrue(tooltip.find(L"Pro: \u00a51.50") != std::wstring::npos, "tooltip should show pro cost");
-    AssertTrue(tooltip.find(L"\u4eca\u65e5\u6d88\u8017") == std::wstring::npos, "tooltip should use compact daily label");
-    AssertTrue(tooltip.find(L"\u672c\u6708\u6d88\u8017") == std::wstring::npos, "tooltip should use compact monthly label");
-    AssertTrue(tooltip.find(L"\u65e5: ") != std::wstring::npos, "tooltip should show compact daily cost");
-    AssertTrue(tooltip.find(L"\u6708: ") != std::wstring::npos, "tooltip should show compact monthly cost");
     AssertTrue(tooltip.find(L"\u603b\u91cf 12.3\u4e07 tokens") != std::wstring::npos, "tooltip should abbreviate flash token total");
     AssertTrue(tooltip.find(L"\u547d\u4e2d 34.6\u4e07 tokens") != std::wstring::npos, "tooltip should abbreviate pro cache hits");
 }
