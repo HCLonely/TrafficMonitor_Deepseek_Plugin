@@ -1,0 +1,4 @@
+build*/
+.history/
+参考.txt
+*.example
